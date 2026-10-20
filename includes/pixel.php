@@ -10,8 +10,9 @@
  * All JavaScript goes through the WordPress enqueue system (wp_enqueue_script /
  * wp_add_inline_script); nothing is printed as a raw <script> tag.
  *
- * This runs only when a Pixel ID is configured, and assumes PMW's Meta pixel is
- * disabled so this is the only Meta pixel on the page.
+ * This runs only when a Pixel ID is configured, and assumes no other plugin loads
+ * a Meta pixel, so this is the only Meta pixel on the page. Google tracking is a
+ * separate class, HALFBORG_PIXEL_Google.
  *
  * @package HalfborgPixelTrackingForWooCommerce
  */

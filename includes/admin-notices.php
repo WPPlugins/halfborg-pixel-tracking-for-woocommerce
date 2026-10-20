@@ -39,8 +39,10 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Notices' ) ) :
             $settings_url = admin_url( 'admin.php?page=halfborg-pixel-settings' );
             $settings_link = '<a href="' . esc_url( $settings_url ) . '">' . esc_html__( 'visit the settings page', 'halfborg-pixel-tracking-for-woocommerce' ) . '</a>';
 
-            if ( empty( $pixel_id ) ) {
-                // No Pixel ID: nothing can fire.
+            $google_configured = '' !== (string) get_option( 'halfborg_pixel_ga4_id' ) || '' !== (string) get_option( 'halfborg_pixel_gads_id' );
+
+            if ( empty( $pixel_id ) && ! $google_configured ) {
+                // Nothing configured: nothing can fire.
                 ?>
                 <div class="notice notice-warning is-dismissible">
                     <p>
@@ -54,7 +56,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Notices' ) ) :
                     </p>
                 </div>
                 <?php
-            } elseif ( empty( $access_token ) ) {
+            } elseif ( ! empty( $pixel_id ) && empty( $access_token ) ) {
                 // Pixel ID set but no token: browser pixel fires, but the Conversions API
                 // (and server/browser deduplication) stays off.
                 ?>

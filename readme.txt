@@ -1,40 +1,51 @@
 === Halfborg Pixel Tracking for WooCommerce ===
 Contributors: alexhalfborg
-Tags: woocommerce, conversion api, pixel, tracking, analytics
+Tags: woocommerce, conversion api, google analytics, google ads, pixel
 Requires at least: 5.0
 Tested up to: 7.0
 Requires PHP: 7.2
 Requires Plugins: woocommerce
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Sends WooCommerce order details to the Facebook Conversions API.
+Sends WooCommerce e-commerce events to the Meta Pixel and Conversions API, Google Analytics 4 and Google Ads.
 
 == Description ==
 
-Halfborg Pixel Tracking for WooCommerce sends your store's purchase events directly to Facebook's Conversions API. This server-side tracking solution helps maintain accurate conversion tracking even when client-side tracking is blocked by ad blockers or browser privacy settings.
+Halfborg Pixel Tracking for WooCommerce sends your store's e-commerce events to Meta and Google from one plugin.
+
+For Meta, it sends events both from the browser (Meta Pixel) and from your server (Facebook Conversions API), so conversions are still recorded when the browser pixel is blocked. The two halves share an event ID so Meta counts each event once.
+
+For Google, it loads one Google tag at the top of every page and sends the full WooCommerce funnel to Google Analytics 4 and Google Ads.
 
 = Features =
 
-* Sends purchase events to Facebook Conversions API
+* Meta: ViewContent, AddToCart, InitiateCheckout and Purchase, sent from both the browser and the server with deduplication
+* Google Analytics 4: view_item_list, select_item, view_item, add_to_cart, remove_from_cart, view_cart, begin_checkout, add_shipping_info, add_payment_info and purchase, with full item data
+* Google Ads: purchase conversion with transaction ID and new-customer flag, dynamic remarketing (retail) with product IDs that match your Merchant Center feed, and optional enhanced conversions
+* Each Google purchase is reported once, even if the thank-you page is reloaded
+* Consent Mode defaults that deny storage in the EEA, UK and Switzerland until a consent tool updates them
+* Shop managers and administrators are left out of Google tracking by default
 * Works with WooCommerce's High-Performance Order Storage (HPOS)
-* Securely hashes customer data before sending to Facebook
-* Easy setup with minimal configuration
+* Works with the classic and the block-based cart and checkout, and with classic and block themes
+* Customer data is SHA-256 hashed before it is sent
 
 = How It Works =
 
-1. When a customer completes an order, the plugin captures the order details
-2. Customer data is securely hashed using SHA-256
-3. The purchase event is sent directly to Facebook's Conversions API
-4. The event includes order value, currency, and attribution data
+1. As a visitor browses, adds to cart and checks out, the plugin sends each step to the services you have configured
+2. Google add-to-cart and remove-from-cart events are recorded from WooCommerce's own cart, so they are captured whether the product was added from a product page, a shop page link, an AJAX button or a cart block, and when a quantity is changed
+3. When a customer completes an order, the purchase is sent with its value, currency, items and order number
+4. Customer data is hashed with SHA-256 before it leaves your server
 
 == Installation ==
 
 1. Upload the plugin files to the `/wp-content/plugins/halfborg-pixel-tracking-for-woocommerce` directory, or install the plugin through the WordPress plugins screen directly.
 2. Activate the plugin through the 'Plugins' screen in WordPress
 3. Go to WooCommerce > Pixel Tracking to configure the plugin
-4. Enter your Facebook Conversions API Access Token and Pixel ID
+4. For Meta, enter your Facebook Conversions API Access Token and Pixel ID
+5. For Google, enter your GA4 Measurement ID and/or Google Ads Conversion ID and purchase conversion label
+6. Deactivate any other plugin that sends the same events to Meta or Google, so nothing is counted twice
 
 == Frequently Asked Questions ==
 
@@ -50,6 +61,22 @@ Your Pixel ID can be found in Events Manager under Data Sources, next to your pi
 
 Facebook's official instructions: https://www.facebook.com/business/help/952192354843755
 
+= Where do I find my GA4 Measurement ID? =
+
+In Google Analytics, go to Admin > Data streams, open your web stream, and copy the Measurement ID (it starts with G-).
+
+Google's official instructions: https://support.google.com/analytics/answer/9539598
+
+= Where do I find my Google Ads Conversion ID and label? =
+
+In Google Ads, go to Goals > Conversions, open your Purchase conversion action, and choose to set up the tag yourself. The event snippet contains send_to: 'AW-XXXXXXXXX/label'. The part before the slash is the Conversion ID and the part after it is the label.
+
+Google's official instructions: https://support.google.com/google-ads/answer/6095821
+
+= Can I use it alongside other Google or Meta tracking plugins? =
+
+Only if those plugins are not sending the same events. Two plugins sending GA4 or Google Ads events will count every page view, add to cart and purchase twice. Switch the duplicate tracking off in the other plugin, or deactivate it.
+
 = Is this plugin compatible with WooCommerce HPOS? =
 
 Yes, this plugin is fully compatible with WooCommerce's High-Performance Order Storage (HPOS) feature.
@@ -60,7 +87,7 @@ Yes, this plugin is fully compatible with WooCommerce's High-Performance Order S
 
 == External services ==
 
-This plugin connects to Meta (Facebook) to send e-commerce tracking events. This is the core purpose of the plugin and it cannot function without it. Two separate Meta services are used.
+This plugin connects to Meta (Facebook) and Google to send e-commerce tracking events. This is the core purpose of the plugin and it cannot function without them. Each service is used only once you enter its ID on the settings screen.
 
 **1. Meta Conversions API (server-side)**
 
@@ -82,7 +109,32 @@ This service is provided by Meta Platforms, Inc. Please review their terms and p
 * Meta Business Tools Terms: https://www.facebook.com/legal/terms/businesstools
 * Meta Privacy Policy: https://www.facebook.com/privacy/policy/
 
+**3. Google Analytics 4 and Google Ads (browser-side)**
+
+When a GA4 Measurement ID or Google Ads Conversion ID is configured, the plugin loads Google's tag `gtag.js` from `https://www.googletagmanager.com` into your visitors' browsers. Nothing is loaded for Google if both IDs are empty.
+
+The tag reports page views and the following events to Google Analytics (`google-analytics.com`) and Google Ads (`google.com`, `googleadservices.com`, `doubleclick.net`): product list views, product clicks, product views, add to cart, remove from cart, cart views, begin checkout, shipping and payment method selection, and purchases. These events carry the product IDs, SKUs, names, categories, prices and quantities involved, the cart or order value, the currency, any coupon codes, and for purchases the order number, tax and shipping. Google's tag also collects the page URL, the visitor's IP address, browser details and Google cookies.
+
+If you turn on enhanced conversions, the purchase conversion also includes the customer's billing email address, phone number, first and last name and street address, each SHA-256 hashed before it is added to the page, plus their unhashed city, state, postcode and country.
+
+This service is provided by Google LLC. Please review their terms and privacy policy, and make sure your site's own privacy policy and cookie consent notice disclose this tracking to your visitors:
+
+* Google Terms of Service: https://policies.google.com/terms
+* Google Analytics Terms of Service: https://marketingplatform.google.com/about/analytics/terms/us/
+* Google Privacy Policy: https://policies.google.com/privacy
+
 == Changelog ==
+
+= 1.2.0 =
+* Adds Google Analytics 4 and Google Ads tracking, configured under WooCommerce > Pixel Tracking
+* Loads one Google tag near the top of the page head, with Consent Mode defaults for the EEA, UK and Switzerland
+* GA4 events across the funnel: view_item_list, select_item, view_item, add_to_cart, remove_from_cart, view_cart, begin_checkout, add_shipping_info, add_payment_info and purchase
+* Google Ads purchase conversion with transaction ID, a choice of conversion value and a new-customer flag, plus retail dynamic remarketing with a choice of product ID format to match your Merchant Center feed
+* Optional Google Ads enhanced conversions, hashed on the server
+* Works with both the classic and the block-based cart, checkout, mini-cart and order confirmation, and with classic and block themes
+* Add-to-cart and remove-from-cart are captured from WooCommerce's cart hooks, so every route into the cart is covered, including quantity changes
+* The Google purchase events fire once per order, even if the thank-you page is reloaded
+* Shop managers and administrators are excluded from Google tracking by default
 
 = 1.1.0 =
 * Initial release
