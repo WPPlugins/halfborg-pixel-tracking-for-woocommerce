@@ -130,6 +130,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
                 'halfborg_pixel_gads_id'                   => array( $this, 'sanitize_ads_id' ),
                 'halfborg_pixel_gads_purchase_label'       => array( $this, 'sanitize_ads_label' ),
                 'halfborg_pixel_gads_item_id_format'       => array( $this, 'sanitize_item_id_format' ),
+                'halfborg_pixel_gads_variation_ids'        => array( $this, 'sanitize_variation_ids' ),
                 'halfborg_pixel_gads_conversion_value'     => array( $this, 'sanitize_conversion_value' ),
                 'halfborg_pixel_gads_enhanced_conversions' => array( $this, 'sanitize_checkbox' ),
                 'halfborg_pixel_google_exclude_admins'     => array( $this, 'sanitize_checkbox' ),
@@ -155,6 +156,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
                 'halfborg_pixel_gads_purchase_label'       => __( 'Purchase Conversion Label', 'halfborg-pixel-tracking-for-woocommerce' ),
                 'halfborg_pixel_gads_conversion_value'     => __( 'Conversion Value', 'halfborg-pixel-tracking-for-woocommerce' ),
                 'halfborg_pixel_gads_item_id_format'       => __( 'Remarketing Product ID', 'halfborg-pixel-tracking-for-woocommerce' ),
+                'halfborg_pixel_gads_variation_ids'        => __( 'Product Variations in Feed', 'halfborg-pixel-tracking-for-woocommerce' ),
                 'halfborg_pixel_gads_enhanced_conversions' => __( 'Enhanced Conversions', 'halfborg-pixel-tracking-for-woocommerce' ),
                 'halfborg_pixel_google_exclude_admins'     => __( 'Exclude Shop Staff', 'halfborg-pixel-tracking-for-woocommerce' ),
             );
@@ -235,7 +237,19 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
                             'gla' => __( 'Google for WooCommerce (gla_123)', 'halfborg-pixel-tracking-for-woocommerce' ),
                         )
                     );
-                    $this->description( __( 'Must match the product IDs in your Merchant Center feed, or dynamic remarketing cannot match products. Variations send their parent product\'s ID.', 'halfborg-pixel-tracking-for-woocommerce' ) );
+                    $this->description( __( 'Must match the product IDs in your Merchant Center feed, or Google Ads cannot match sold and viewed products to it.', 'halfborg-pixel-tracking-for-woocommerce' ) );
+                    break;
+
+                case 'halfborg_pixel_gads_variation_ids':
+                    $this->select(
+                        $option,
+                        'variation',
+                        array(
+                            'variation' => __( 'Each variation is listed separately', 'halfborg-pixel-tracking-for-woocommerce' ),
+                            'parent'    => __( 'Only the parent product is listed', 'halfborg-pixel-tracking-for-woocommerce' ),
+                        )
+                    );
+                    $this->description( __( 'How your Merchant Center feed lists variable products. With separate variations, cart and purchase events send the variation\'s own ID, and a variable product page sends its default (or first in-stock) variation. Products excluded from your feed can never be matched.', 'halfborg-pixel-tracking-for-woocommerce' ) );
                     break;
 
                 case 'halfborg_pixel_gads_enhanced_conversions':
@@ -362,6 +376,16 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
          */
         public function sanitize_item_id_format( $value ) {
             return in_array( $value, array( 'id', 'sku', 'gpf', 'gla' ), true ) ? $value : 'id';
+        }
+
+        /**
+         * Sanitizes how the feed lists variations.
+         *
+         * @param mixed $value Submitted value.
+         * @return string
+         */
+        public function sanitize_variation_ids( $value ) {
+            return 'parent' === $value ? $value : 'variation';
         }
 
         /**

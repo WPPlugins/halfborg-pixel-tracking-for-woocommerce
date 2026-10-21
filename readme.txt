@@ -5,7 +5,7 @@ Requires at least: 5.0
 Tested up to: 7.0
 Requires PHP: 7.2
 Requires Plugins: woocommerce
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,6 +73,10 @@ In Google Ads, go to Goals > Conversions, open your Purchase conversion action, 
 
 Google's official instructions: https://support.google.com/google-ads/answer/6095821
 
+= Google Ads says sold item IDs can't be matched to Merchant Center. What do I check? =
+
+The product IDs the plugin sends must be the IDs in your Merchant Center feed. Check two settings under WooCommerce > Pixel Tracking: "Remarketing Product ID" must match your feed plugin's ID format, and "Product Variations in Feed" must match whether your feed lists each variation separately or only the parent product. Products you have excluded from your feed are not in Merchant Center, so they can never be matched; their sales still count as conversions.
+
 = Can I use it alongside other Google or Meta tracking plugins? =
 
 Only if those plugins are not sending the same events. Two plugins sending GA4 or Google Ads events will count every page view, add to cart and purchase twice. Switch the duplicate tracking off in the other plugin, or deactivate it.
@@ -124,6 +128,11 @@ This service is provided by Google LLC. Please review their terms and privacy po
 * Google Privacy Policy: https://policies.google.com/privacy
 
 == Changelog ==
+
+= 1.2.1 =
+* Google Ads: variations now send their own product ID by default, matching feeds that list each variation separately, so sold items match Merchant Center
+* Google Ads: a variable product's views send its default (or first in-stock) variation instead of the parent, which isn't in such feeds
+* New "Product Variations in Feed" setting for feeds that list only parent products
 
 = 1.2.0 =
 * Adds Google Analytics 4 and Google Ads tracking, configured under WooCommerce > Pixel Tracking

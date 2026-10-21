@@ -65,6 +65,11 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 		const ADS_ITEM_ID_FORMAT_OPTION = 'halfborg_pixel_gads_item_id_format';
 
 		/**
+		 * Option name for how the feed lists variations ('variation' / 'parent').
+		 */
+		const ADS_VARIATION_IDS_OPTION = 'halfborg_pixel_gads_variation_ids';
+
+		/**
 		 * Option name for which order amount is the Ads conversion value.
 		 */
 		const ADS_VALUE_OPTION = 'halfborg_pixel_gads_conversion_value';
@@ -458,7 +463,8 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 			if ( is_product() ) {
 				$product = wc_get_product( get_queried_object_id() );
 				if ( $product ) {
-					$value = $this->price( $product );
+					$value    = $this->price( $product );
+					$ads_item = $this->ads_item( $product );
 					$this->queue_calls(
 						$this->ga4_event(
 							'view_item',
@@ -471,8 +477,9 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 						$this->ads_event(
 							'view_item',
 							array(
-								'value' => $value,
-								'items' => array( $this->ads_item( $product ) ),
+								// A variable product is sent as one variation, so value its price.
+								'value' => $ads_item['price'],
+								'items' => array( $ads_item ),
 							)
 						)
 					);
@@ -919,28 +926,78 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 		 * @return array
 		 */
 		public function ads_item( $product, $quantity = 1, $price = null ) {
+			$feed_product = $this->feed_product( $product );
+
 			return array(
-				'id'                       => $this->ads_item_id( $product ),
+				'id'                       => $this->ads_item_id( $feed_product, $product ),
 				'google_business_vertical' => 'retail',
 				'quantity'                 => (int) $quantity,
-				'price'                    => null === $price ? $this->price( $product ) : $price,
+				'price'                    => null === $price ? $this->price( $feed_product ) : $price,
 			);
 		}
 
 		/**
-		 * The product ID as it appears in the Merchant Center feed.
+		 * The product that represents $product in the Merchant Center feed.
 		 *
-		 * Variations report their parent's ID, matching a feed that lists parent
-		 * products. Use the filter if your feed lists variations separately.
+		 * When the feed lists variations separately (the default), a variation is
+		 * its own feed item and a variable parent, which is not in the feed, is
+		 * represented by its default or first in-stock variation. When the feed
+		 * lists parent products only, a variation is represented by its parent.
 		 *
 		 * @param WC_Product $product Product or variation.
+		 * @return WC_Product
+		 */
+		private function feed_product( $product ) {
+			if ( 'parent' === get_option( self::ADS_VARIATION_IDS_OPTION, 'variation' ) ) {
+				$parent = $product->get_parent_id() ? wc_get_product( $product->get_parent_id() ) : null;
+				return $parent ? $parent : $product;
+			}
+
+			if ( $product->is_type( 'variable' ) ) {
+				$variation = $this->feed_variation( $product );
+				return $variation ? $variation : $product;
+			}
+
+			return $product;
+		}
+
+		/**
+		 * A variable product's default variation, else its first in-stock one.
+		 *
+		 * @param WC_Product_Variable $product Variable product.
+		 * @return WC_Product|null
+		 */
+		private function feed_variation( $product ) {
+			$defaults = array();
+			foreach ( $product->get_default_attributes() as $name => $value ) {
+				$defaults[ 'attribute_' . sanitize_title( $name ) ] = $value;
+			}
+			if ( $defaults ) {
+				$variation_id = ( new WC_Product_Data_Store_CPT() )->find_matching_product_variation( $product, $defaults );
+				$variation    = $variation_id ? wc_get_product( $variation_id ) : null;
+				if ( $variation && $variation->is_purchasable() ) {
+					return $variation;
+				}
+			}
+
+			foreach ( $product->get_children() as $child_id ) {
+				$child = wc_get_product( $child_id );
+				if ( $child && $child->is_purchasable() && $child->is_in_stock() ) {
+					return $child;
+				}
+			}
+
+			return null;
+		}
+
+		/**
+		 * The feed product's ID as it appears in the Merchant Center feed.
+		 *
+		 * @param WC_Product $feed_product Product as listed in the feed (see feed_product()).
+		 * @param WC_Product $product      Product or variation in the event.
 		 * @return string
 		 */
-		private function ads_item_id( $product ) {
-			$feed_product = $product->get_parent_id() ? wc_get_product( $product->get_parent_id() ) : $product;
-			if ( ! $feed_product ) {
-				$feed_product = $product;
-			}
+		private function ads_item_id( $feed_product, $product ) {
 			$id = (string) $feed_product->get_id();
 
 			switch ( get_option( self::ADS_ITEM_ID_FORMAT_OPTION, 'id' ) ) {
