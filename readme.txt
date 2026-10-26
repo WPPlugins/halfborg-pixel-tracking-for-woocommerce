@@ -5,7 +5,7 @@ Requires at least: 5.0
 Tested up to: 7.0
 Requires PHP: 7.2
 Requires Plugins: woocommerce
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,7 +23,7 @@ For Google, it loads one Google tag at the top of every page and sends the full 
 
 * Meta: ViewContent, AddToCart, InitiateCheckout and Purchase, sent from both the browser and the server with deduplication
 * Google Analytics 4: view_item_list, select_item, view_item, add_to_cart, remove_from_cart, view_cart, begin_checkout, add_shipping_info, add_payment_info and purchase, with full item data
-* Google Ads: purchase conversion with transaction ID and new-customer flag, dynamic remarketing (retail) with product IDs that match your Merchant Center feed, and optional enhanced conversions
+* Google Ads: purchase conversion with transaction ID, new-customer flag and optional cart data for Merchant Center, dynamic remarketing (retail) with product IDs that match your Merchant Center feed, and optional enhanced conversions
 * Each Google purchase is reported once, even if the thank-you page is reloaded
 * Consent Mode defaults that deny storage in the EEA, UK and Switzerland until a consent tool updates them
 * Shop managers and administrators are left out of Google tracking by default
@@ -77,6 +77,10 @@ Google's official instructions: https://support.google.com/google-ads/answer/609
 
 The product IDs the plugin sends must be the IDs in your Merchant Center feed. Check two settings under WooCommerce > Pixel Tracking: "Remarketing Product ID" must match your feed plugin's ID format, and "Product Variations in Feed" must match whether your feed lists each variation separately or only the parent product. Products you have excluded from your feed are not in Merchant Center, so they can never be matched; their sales still count as conversions.
 
+= Google Ads shows 0% basket data coverage for my purchase conversion. Why? =
+
+Google Ads only reads sold products from the purchase conversion when it also knows which Merchant Center account they belong to. Enter your Merchant Center ID under WooCommerce > Pixel Tracking. Feed Country and Feed Language default to your store's country and site language; change them only if your feed targets a different country or language.
+
 = Can I use it alongside other Google or Meta tracking plugins? =
 
 Only if those plugins are not sending the same events. Two plugins sending GA4 or Google Ads events will count every page view, add to cart and purchase twice. Switch the duplicate tracking off in the other plugin, or deactivate it.
@@ -117,7 +121,7 @@ This service is provided by Meta Platforms, Inc. Please review their terms and p
 
 When a GA4 Measurement ID or Google Ads Conversion ID is configured, the plugin loads Google's tag `gtag.js` from `https://www.googletagmanager.com` into your visitors' browsers. Nothing is loaded for Google if both IDs are empty.
 
-The tag reports page views and the following events to Google Analytics (`google-analytics.com`) and Google Ads (`google.com`, `googleadservices.com`, `doubleclick.net`): product list views, product clicks, product views, add to cart, remove from cart, cart views, begin checkout, shipping and payment method selection, and purchases. These events carry the product IDs, SKUs, names, categories, prices and quantities involved, the cart or order value, the currency, any coupon codes, and for purchases the order number, tax and shipping. Google's tag also collects the page URL, the visitor's IP address, browser details and Google cookies.
+The tag reports page views and the following events to Google Analytics (`google-analytics.com`) and Google Ads (`google.com`, `googleadservices.com`, `doubleclick.net`): product list views, product clicks, product views, add to cart, remove from cart, cart views, begin checkout, shipping and payment method selection, and purchases. These events carry the product IDs, SKUs, names, categories, prices and quantities involved, the cart or order value, the currency, any coupon codes, and for purchases the order number, tax and shipping. If you enter a Merchant Center ID, the Google Ads purchase conversion also carries that ID, your feed's country and language, the sold product IDs, prices and quantities, and the order discount. Google's tag also collects the page URL, the visitor's IP address, browser details and Google cookies.
 
 If you turn on enhanced conversions, the purchase conversion also includes the customer's billing email address, phone number, first and last name and street address, each SHA-256 hashed before it is added to the page, plus their unhashed city, state, postcode and country.
 
@@ -128,6 +132,10 @@ This service is provided by Google LLC. Please review their terms and privacy po
 * Google Privacy Policy: https://policies.google.com/privacy
 
 == Changelog ==
+
+= 1.2.2 =
+* Google Ads: the purchase conversion can now carry cart data (sold products, Merchant Center ID, feed country and language, discount), so Google Ads reports basket data and which products sold
+* New "Merchant Center ID", "Feed Country" and "Feed Language" settings; leave the Merchant Center ID empty to keep the previous behaviour
 
 = 1.2.1 =
 * Google Ads: variations now send their own product ID by default, matching feeds that list each variation separately, so sold items match Merchant Center

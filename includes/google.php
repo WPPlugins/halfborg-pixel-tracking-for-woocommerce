@@ -70,6 +70,21 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 		const ADS_VARIATION_IDS_OPTION = 'halfborg_pixel_gads_variation_ids';
 
 		/**
+		 * Merchant Center ID option name; empty means no cart data on conversions.
+		 */
+		const ADS_MERCHANT_ID_OPTION = 'halfborg_pixel_gads_merchant_id';
+
+		/**
+		 * Feed country option name (empty = the store's base country).
+		 */
+		const ADS_FEED_COUNTRY_OPTION = 'halfborg_pixel_gads_feed_country';
+
+		/**
+		 * Feed language option name (empty = the site language).
+		 */
+		const ADS_FEED_LANGUAGE_OPTION = 'halfborg_pixel_gads_feed_language';
+
+		/**
 		 * Option name for which order amount is the Ads conversion value.
 		 */
 		const ADS_VALUE_OPTION = 'halfborg_pixel_gads_conversion_value';
@@ -790,6 +805,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 				if ( null !== $new_customer ) {
 					$conversion['new_customer'] = $new_customer;
 				}
+				$conversion = array_merge( $conversion, $this->cart_data_params( $order, $ads_items ) );
 				$this->queue_command( array( 'event', 'conversion', $conversion ) );
 			}
 
@@ -1133,6 +1149,51 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 				$value -= (float) $order->get_shipping_total() + (float) $order->get_shipping_tax();
 			}
 			return round( max( 0, $value ), 2 );
+		}
+
+		/**
+		 * The conversions-with-cart-data parameters for the Ads purchase conversion.
+		 *
+		 * Google Ads reads the sold items only from the conversion event itself (not
+		 * from the remarketing purchase), and only with the Merchant Center ID and the
+		 * feed's country and language alongside. Empty when no Merchant Center ID is
+		 * configured or the order has no items left in the catalogue.
+		 *
+		 * @param WC_Order $order     Order.
+		 * @param array    $ads_items Items built by ads_item().
+		 * @return array
+		 */
+		private function cart_data_params( $order, $ads_items ) {
+			$merchant_id = (string) get_option( self::ADS_MERCHANT_ID_OPTION );
+			if ( '' === $merchant_id || empty( $ads_items ) ) {
+				return array();
+			}
+
+			$country = (string) get_option( self::ADS_FEED_COUNTRY_OPTION );
+			if ( '' === $country ) {
+				$country = WC()->countries->get_base_country();
+			}
+			$language = (string) get_option( self::ADS_FEED_LANGUAGE_OPTION );
+			if ( '' === $language ) {
+				$language = strtolower( substr( get_locale(), 0, 2 ) );
+			}
+
+			$items = array();
+			foreach ( $ads_items as $item ) {
+				$items[] = array(
+					'id'       => $item['id'],
+					'quantity' => $item['quantity'],
+					'price'    => $item['price'],
+				);
+			}
+
+			return array(
+				'aw_merchant_id'   => (int) $merchant_id,
+				'aw_feed_country'  => $country,
+				'aw_feed_language' => $language,
+				'discount'         => round( (float) $order->get_total_discount(), 2 ),
+				'items'            => $items,
+			);
 		}
 
 		/**

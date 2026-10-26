@@ -46,6 +46,11 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
         const ENHANCED_CONVERSIONS_DOC_URL = 'https://support.google.com/google-ads/answer/9888656';
 
         /**
+         * Google's overview of conversions with cart data.
+         */
+        const CART_DATA_DOC_URL = 'https://support.google.com/google-ads/answer/9028254';
+
+        /**
          * Constructor.
          */
         public function __construct() {
@@ -131,6 +136,9 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
                 'halfborg_pixel_gads_purchase_label'       => array( $this, 'sanitize_ads_label' ),
                 'halfborg_pixel_gads_item_id_format'       => array( $this, 'sanitize_item_id_format' ),
                 'halfborg_pixel_gads_variation_ids'        => array( $this, 'sanitize_variation_ids' ),
+                'halfborg_pixel_gads_merchant_id'          => array( $this, 'sanitize_merchant_id' ),
+                'halfborg_pixel_gads_feed_country'         => array( $this, 'sanitize_feed_country' ),
+                'halfborg_pixel_gads_feed_language'        => array( $this, 'sanitize_feed_language' ),
                 'halfborg_pixel_gads_conversion_value'     => array( $this, 'sanitize_conversion_value' ),
                 'halfborg_pixel_gads_enhanced_conversions' => array( $this, 'sanitize_checkbox' ),
                 'halfborg_pixel_google_exclude_admins'     => array( $this, 'sanitize_checkbox' ),
@@ -157,6 +165,9 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
                 'halfborg_pixel_gads_conversion_value'     => __( 'Conversion Value', 'halfborg-pixel-tracking-for-woocommerce' ),
                 'halfborg_pixel_gads_item_id_format'       => __( 'Remarketing Product ID', 'halfborg-pixel-tracking-for-woocommerce' ),
                 'halfborg_pixel_gads_variation_ids'        => __( 'Product Variations in Feed', 'halfborg-pixel-tracking-for-woocommerce' ),
+                'halfborg_pixel_gads_merchant_id'          => __( 'Merchant Center ID', 'halfborg-pixel-tracking-for-woocommerce' ),
+                'halfborg_pixel_gads_feed_country'         => __( 'Feed Country', 'halfborg-pixel-tracking-for-woocommerce' ),
+                'halfborg_pixel_gads_feed_language'        => __( 'Feed Language', 'halfborg-pixel-tracking-for-woocommerce' ),
                 'halfborg_pixel_gads_enhanced_conversions' => __( 'Enhanced Conversions', 'halfborg-pixel-tracking-for-woocommerce' ),
                 'halfborg_pixel_google_exclude_admins'     => __( 'Exclude Shop Staff', 'halfborg-pixel-tracking-for-woocommerce' ),
             );
@@ -250,6 +261,25 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
                         )
                     );
                     $this->description( __( 'How your Merchant Center feed lists variable products. With separate variations, cart and purchase events send the variation\'s own ID, and a variable product page sends its default (or first in-stock) variation. Products excluded from your feed can never be matched.', 'halfborg-pixel-tracking-for-woocommerce' ) );
+                    break;
+
+                case 'halfborg_pixel_gads_merchant_id':
+                    $this->text_input( $option, '123456789' );
+                    $this->description(
+                        /* translators: %s: link to Google's overview of conversions with cart data. */
+                        __( 'Your Google Merchant Center account ID. When set, the purchase conversion also carries the sold products, so Google Ads can report which products sold. Leave empty to switch this off. See %s.', 'halfborg-pixel-tracking-for-woocommerce' ),
+                        $this->doc_link( self::CART_DATA_DOC_URL, __( 'About conversions with cart data', 'halfborg-pixel-tracking-for-woocommerce' ) )
+                    );
+                    break;
+
+                case 'halfborg_pixel_gads_feed_country':
+                    $this->text_input( $option, WC()->countries->get_base_country() );
+                    $this->description( __( 'The two-letter target country of your Merchant Center feed. Leave empty to use your store\'s country.', 'halfborg-pixel-tracking-for-woocommerce' ) );
+                    break;
+
+                case 'halfborg_pixel_gads_feed_language':
+                    $this->text_input( $option, strtolower( substr( get_locale(), 0, 2 ) ) );
+                    $this->description( __( 'The two-letter language code of your Merchant Center feed. Leave empty to use your site\'s language.', 'halfborg-pixel-tracking-for-woocommerce' ) );
                     break;
 
                 case 'halfborg_pixel_gads_enhanced_conversions':
@@ -386,6 +416,39 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
          */
         public function sanitize_variation_ids( $value ) {
             return 'parent' === $value ? $value : 'variation';
+        }
+
+        /**
+         * Sanitizes a Merchant Center ID to digits, else empty.
+         *
+         * @param mixed $value Submitted value.
+         * @return string
+         */
+        public function sanitize_merchant_id( $value ) {
+            $value = preg_replace( '/\s+/', '', (string) $value );
+            return preg_match( '/^\d+$/', $value ) ? $value : '';
+        }
+
+        /**
+         * Sanitizes a feed country to a two-letter uppercase code, else empty.
+         *
+         * @param mixed $value Submitted value.
+         * @return string
+         */
+        public function sanitize_feed_country( $value ) {
+            $value = strtoupper( trim( (string) $value ) );
+            return preg_match( '/^[A-Z]{2}$/', $value ) ? $value : '';
+        }
+
+        /**
+         * Sanitizes a feed language to a two-letter lowercase code, else empty.
+         *
+         * @param mixed $value Submitted value.
+         * @return string
+         */
+        public function sanitize_feed_language( $value ) {
+            $value = strtolower( trim( (string) $value ) );
+            return preg_match( '/^[a-z]{2}$/', $value ) ? $value : '';
         }
 
         /**
