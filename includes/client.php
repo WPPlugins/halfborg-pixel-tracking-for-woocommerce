@@ -84,6 +84,41 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Client' ) ) :
 		}
 
 		/**
+		 * Whether an order is recent enough to be reported as a new purchase.
+		 *
+		 * The thank-you page of an old order can be reopened at any time (a saved
+		 * link, an email, a payment page's return button); that visit must not be
+		 * reported as a sale. An order counts as recent when it was created or paid
+		 * within the limit, so one paid days after it was placed still qualifies.
+		 * Shared by the Meta and Google purchase events.
+		 *
+		 * @param WC_Order $order Order.
+		 * @return bool
+		 */
+		public function is_recent_order( $order ) {
+			/**
+			 * Filters how old an order may be, in seconds, for its thank-you page to
+			 * still send purchase events. Return 0 to switch the check off.
+			 *
+			 * @param int      $max_age Maximum age in seconds (default one day).
+			 * @param WC_Order $order   Order.
+			 */
+			$max_age = (int) apply_filters( 'halfborg_pixel_purchase_max_age', DAY_IN_SECONDS, $order );
+			if ( $max_age <= 0 ) {
+				return true;
+			}
+
+			$latest = 0;
+			foreach ( array( $order->get_date_created(), $order->get_date_paid() ) as $date ) {
+				if ( $date ) {
+					$latest = max( $latest, $date->getTimestamp() );
+				}
+			}
+
+			return 0 === $latest || ( time() - $latest ) <= $max_age;
+		}
+
+		/**
 		 * Reads and sanitizes a cookie value.
 		 *
 		 * @param string $name Cookie name.

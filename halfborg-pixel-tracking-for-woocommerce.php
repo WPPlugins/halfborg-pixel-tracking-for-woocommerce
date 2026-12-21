@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       Halfborg Pixel Tracking for WooCommerce
  * Plugin URI:        https://halfborg.com/facebook-conversion-api-plugin-for-woocommerce/
- * Description:       Sends WooCommerce e-commerce events to the Meta Pixel and Conversions API, Google Analytics 4 and Google Ads.
- * Version:           1.2.2
+ * Description:       Sends WooCommerce e-commerce events to the Meta Pixel and Conversions API, Google Analytics 4, Google Ads and ChatGPT Ads.
+ * Version:           1.4.0
  * Author:            alexhalfborg
  * Author URI:        https://halfborg.com/
  * License:           GPL v2 or later
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Define plugin constants.
-define( 'HALFBORG_PIXEL_VERSION', '1.2.2' );
+define( 'HALFBORG_PIXEL_VERSION', '1.4.0' );
 define( 'HALFBORG_PIXEL_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'HALFBORG_PIXEL_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
@@ -130,6 +130,11 @@ function halfborg_pixel_load_plugin() {
 	require_once HALFBORG_PIXEL_PLUGIN_DIR . 'includes/pixel.php';
 	require_once HALFBORG_PIXEL_PLUGIN_DIR . 'includes/events.php';
 	require_once HALFBORG_PIXEL_PLUGIN_DIR . 'includes/google.php';
+	// Server-side Google Ads purchases build on the Google class.
+	require_once HALFBORG_PIXEL_PLUGIN_DIR . 'includes/google-server.php';
+	// ChatGPT Ads: the pixel, then the server-side sender that builds on it.
+	require_once HALFBORG_PIXEL_PLUGIN_DIR . 'includes/openai.php';
+	require_once HALFBORG_PIXEL_PLUGIN_DIR . 'includes/openai-server.php';
 }
 add_action( 'init', 'halfborg_pixel_load_plugin', 15 );
 

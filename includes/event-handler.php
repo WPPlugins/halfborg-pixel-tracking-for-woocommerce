@@ -88,6 +88,11 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Event_Handler' ) ) :
 				return;
 			}
 
+			// An old order's thank-you page being reopened is not a new purchase.
+			if ( ! HALFBORG_PIXEL_Client::instance()->is_recent_order( $order ) ) {
+				return;
+			}
+
 			$event_id = (string) $order->get_id();
 
 			$content_ids = array();

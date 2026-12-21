@@ -60,6 +60,11 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 		const ADS_LABEL_OPTION = 'halfborg_pixel_gads_purchase_label';
 
 		/**
+		 * Option name for where Google Ads counts purchases from ('ads_tag' / 'ga4_import').
+		 */
+		const ADS_PURCHASE_SOURCE_OPTION = 'halfborg_pixel_gads_purchase_source';
+
+		/**
 		 * Option name for the product ID format sent to Ads remarketing.
 		 */
 		const ADS_ITEM_ID_FORMAT_OPTION = 'halfborg_pixel_gads_item_id_format';
@@ -317,29 +322,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 			$js = "window.dataLayer = window.dataLayer || [];\n"
 				. "function gtag(){dataLayer.push(arguments);}\n";
 
-			/**
-			 * Filters the Consent Mode defaults set before any tag fires.
-			 *
-			 * Each entry becomes one gtag('consent', 'default', $entry) call. The default
-			 * denies storage in the EEA, UK and Switzerland until a consent tool updates
-			 * it, and leaves every other region granted. Return an empty array to skip.
-			 *
-			 * @param array[] $defaults Consent default parameter sets.
-			 */
-			$consent_defaults = apply_filters(
-				'halfborg_pixel_google_consent_defaults',
-				array(
-					array(
-						'ad_storage'         => 'denied',
-						'analytics_storage'  => 'denied',
-						'ad_user_data'       => 'denied',
-						'ad_personalization' => 'denied',
-						'region'             => array( 'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IS', 'IE', 'IT', 'LV', 'LI', 'LT', 'LU', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'GB', 'CH' ),
-						'wait_for_update'    => 500,
-					),
-				)
-			);
-			foreach ( (array) $consent_defaults as $defaults ) {
+			foreach ( $this->consent_defaults() as $defaults ) {
 				$js .= sprintf( "gtag('consent', 'default', %s);\n", wp_json_encode( (object) $defaults ) );
 			}
 
@@ -357,12 +340,58 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 		}
 
 		/**
-		 * Whether enhanced conversions are switched on (and there is an Ads ID to use them).
+		 * The Consent Mode defaults set before any tag fires.
+		 *
+		 * @return array[] Consent default parameter sets.
+		 */
+		public function consent_defaults() {
+			/**
+			 * Filters the Consent Mode defaults set before any tag fires.
+			 *
+			 * Each entry becomes one gtag('consent', 'default', $entry) call. The default
+			 * denies storage in the EEA, UK and Switzerland until a consent tool updates
+			 * it, and leaves every other region granted. Return an empty array to skip.
+			 *
+			 * @param array[] $defaults Consent default parameter sets.
+			 */
+			return (array) apply_filters(
+				'halfborg_pixel_google_consent_defaults',
+				array(
+					array(
+						'ad_storage'         => 'denied',
+						'analytics_storage'  => 'denied',
+						'ad_user_data'       => 'denied',
+						'ad_personalization' => 'denied',
+						'region'             => array( 'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IS', 'IE', 'IT', 'LV', 'LI', 'LT', 'LU', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'GB', 'CH' ),
+						'wait_for_update'    => 500,
+					),
+				)
+			);
+		}
+
+		/**
+		 * Where Google Ads counts purchases from.
+		 *
+		 * 'ads_tag' (default): the plugin sends the purchase conversion itself.
+		 * 'ga4_import': Google Ads imports the purchase from a linked GA4 property,
+		 * so the plugin sends no Ads conversion (browser or server).
+		 *
+		 * @return string 'ads_tag' or 'ga4_import'.
+		 */
+		public function purchase_source() {
+			return 'ga4_import' === get_option( self::ADS_PURCHASE_SOURCE_OPTION, 'ads_tag' ) ? 'ga4_import' : 'ads_tag';
+		}
+
+		/**
+		 * Whether enhanced conversions are switched on (and there is an Ads
+		 * conversion of the plugin's own to use them).
 		 *
 		 * @return bool
 		 */
-		private function enhanced_conversions_enabled() {
-			return '' !== $this->ads_id() && 'yes' === get_option( self::ENHANCED_CONVERSIONS_OPTION, 'no' );
+		public function enhanced_conversions_enabled() {
+			return '' !== $this->ads_id()
+				&& 'ads_tag' === $this->purchase_source()
+				&& 'yes' === get_option( self::ENHANCED_CONVERSIONS_OPTION, 'no' );
 		}
 
 		/**
@@ -741,6 +770,12 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 				return;
 			}
 
+			// An old order's thank-you page being reopened is not a new purchase. The
+			// order is left unflagged; it simply never qualifies.
+			if ( ! HALFBORG_PIXEL_Client::instance()->is_recent_order( $order ) ) {
+				return;
+			}
+
 			// Flag first: a reload of the thank-you page must never count the sale again.
 			$order->update_meta_data( self::PURCHASE_META_KEY, time() );
 			$order->save();
@@ -786,8 +821,10 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 
 			$ads_value = $this->ads_conversion_value( $order );
 
+			// With purchases imported from GA4, Google Ads counts the GA4 purchase and
+			// the plugin sends no conversion of its own (remarketing still goes out).
 			$label = (string) get_option( self::ADS_LABEL_OPTION );
-			if ( '' !== $label ) {
+			if ( '' !== $label && 'ads_tag' === $this->purchase_source() ) {
 				if ( $this->enhanced_conversions_enabled() ) {
 					$user_data = $this->enhanced_conversion_data( $order );
 					if ( ! empty( $user_data ) ) {
@@ -949,6 +986,59 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 				'google_business_vertical' => 'retail',
 				'quantity'                 => (int) $quantity,
 				'price'                    => null === $price ? $this->price( $feed_product ) : $price,
+			);
+		}
+
+		/**
+		 * The order's lines as Ads items, priced at what was actually paid.
+		 *
+		 * Lines whose product has since been deleted are left out, as they can't be
+		 * matched to a feed item.
+		 *
+		 * @param WC_Order $order Order.
+		 * @return array[] Items built by ads_item().
+		 */
+		public function ads_items_for_order( $order ) {
+			$items = array();
+			foreach ( $order->get_items() as $item ) {
+				$product = $item->get_product();
+				if ( ! $product ) {
+					continue;
+				}
+				$items[] = $this->ads_item(
+					$product,
+					max( 1, (int) $item->get_quantity() ),
+					round( (float) $order->get_item_total( $item, $this->display_prices_include_tax() ), 2 )
+				);
+			}
+			return $items;
+		}
+
+		/**
+		 * The Merchant Center feed's ID, country and language for cart data, or an
+		 * empty array when no Merchant Center ID is configured.
+		 *
+		 * @return array merchant_id, country and language.
+		 */
+		public function merchant_feed() {
+			$merchant_id = (string) get_option( self::ADS_MERCHANT_ID_OPTION );
+			if ( '' === $merchant_id ) {
+				return array();
+			}
+
+			$country = (string) get_option( self::ADS_FEED_COUNTRY_OPTION );
+			if ( '' === $country ) {
+				$country = WC()->countries->get_base_country();
+			}
+			$language = (string) get_option( self::ADS_FEED_LANGUAGE_OPTION );
+			if ( '' === $language ) {
+				$language = strtolower( substr( get_locale(), 0, 2 ) );
+			}
+
+			return array(
+				'merchant_id' => $merchant_id,
+				'country'     => $country,
+				'language'    => $language,
 			);
 		}
 
@@ -1143,7 +1233,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 		 * @param WC_Order $order Order.
 		 * @return float
 		 */
-		private function ads_conversion_value( $order ) {
+		public function ads_conversion_value( $order ) {
 			$value = (float) $order->get_total();
 			if ( 'total_excl_shipping' === get_option( self::ADS_VALUE_OPTION, 'total' ) ) {
 				$value -= (float) $order->get_shipping_total() + (float) $order->get_shipping_tax();
@@ -1164,18 +1254,9 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 		 * @return array
 		 */
 		private function cart_data_params( $order, $ads_items ) {
-			$merchant_id = (string) get_option( self::ADS_MERCHANT_ID_OPTION );
-			if ( '' === $merchant_id || empty( $ads_items ) ) {
+			$feed = $this->merchant_feed();
+			if ( empty( $feed ) || empty( $ads_items ) ) {
 				return array();
-			}
-
-			$country = (string) get_option( self::ADS_FEED_COUNTRY_OPTION );
-			if ( '' === $country ) {
-				$country = WC()->countries->get_base_country();
-			}
-			$language = (string) get_option( self::ADS_FEED_LANGUAGE_OPTION );
-			if ( '' === $language ) {
-				$language = strtolower( substr( get_locale(), 0, 2 ) );
 			}
 
 			$items = array();
@@ -1188,9 +1269,9 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 			}
 
 			return array(
-				'aw_merchant_id'   => (int) $merchant_id,
-				'aw_feed_country'  => $country,
-				'aw_feed_language' => $language,
+				'aw_merchant_id'   => (int) $feed['merchant_id'],
+				'aw_feed_country'  => $feed['country'],
+				'aw_feed_language' => $feed['language'],
 				'discount'         => round( (float) $order->get_total_discount(), 2 ),
 				'items'            => $items,
 			);
@@ -1280,7 +1361,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 		 * @param string $email Raw email.
 		 * @return string
 		 */
-		private function normalize_email( $email ) {
+		public function normalize_email( $email ) {
 			$email = strtolower( trim( (string) $email ) );
 			if ( false === strpos( $email, '@' ) ) {
 				return '';
@@ -1303,7 +1384,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Google' ) ) :
 		 * @param string $country Billing country code.
 		 * @return string
 		 */
-		private function e164_phone( $phone, $country ) {
+		public function e164_phone( $phone, $country ) {
 			$phone  = trim( (string) $phone );
 			$digits = preg_replace( '/\D/', '', $phone );
 			if ( '' === $digits ) {

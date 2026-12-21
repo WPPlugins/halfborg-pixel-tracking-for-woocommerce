@@ -41,7 +41,9 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Notices' ) ) :
 
             $google_configured = '' !== (string) get_option( 'halfborg_pixel_ga4_id' ) || '' !== (string) get_option( 'halfborg_pixel_gads_id' );
 
-            if ( empty( $pixel_id ) && ! $google_configured ) {
+            $openai_configured = '' !== (string) get_option( 'halfborg_pixel_openai_pixel_id' );
+
+            if ( empty( $pixel_id ) && ! $google_configured && ! $openai_configured ) {
                 // Nothing configured: nothing can fire.
                 ?>
                 <div class="notice notice-warning is-dismissible">
@@ -49,7 +51,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Notices' ) ) :
                         <?php
                         echo sprintf(
                             /* translators: %s: Settings page URL */
-                            esc_html__( 'Halfborg Pixel Tracking is not fully configured. Please %s to configure your Access Token and Pixel ID.', 'halfborg-pixel-tracking-for-woocommerce' ),
+                            esc_html__( 'Halfborg Pixel Tracking is not fully configured. Please %s to enter the ID of at least one platform.', 'halfborg-pixel-tracking-for-woocommerce' ),
                             $settings_link // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                         );
                         ?>
