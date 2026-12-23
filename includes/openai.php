@@ -16,6 +16,10 @@
  * - The purchase carries the event ID "order_<order id>". The server-side sender
  *   (HALFBORG_PIXEL_OpenAI_Server) uses the same ID, so OpenAI counts an order
  *   seen by both once.
+ * - When switched on in the settings, the customer's details (contact details
+ *   hashed) go with the pixel's init call, but only on pages no cache may store: with the purchase on the
+ *   thank-you page, and for logged-in customers on the cart, checkout and
+ *   account pages.
  *
  * @package HalfborgPixelTrackingForWooCommerce
  */
@@ -41,6 +45,11 @@ if ( ! class_exists( 'HALFBORG_PIXEL_OpenAI' ) ) :
 		 * Exclude-shop-staff option name ('yes' / 'no', default 'yes').
 		 */
 		const EXCLUDE_ADMINS_OPTION = 'halfborg_pixel_openai_exclude_admins';
+
+		/**
+		 * Send-customer-details option name ('yes' / 'no', default 'no').
+		 */
+		const USER_DATA_OPTION = 'halfborg_pixel_openai_user_data';
 
 		/**
 		 * Order meta set once the browser purchase has been printed.
@@ -92,6 +101,14 @@ if ( ! class_exists( 'HALFBORG_PIXEL_OpenAI' ) ) :
 		 * @var array[]
 		 */
 		private $events = array();
+
+		/**
+		 * Customer details of the order whose purchase is queued, for the init call
+		 * printed ahead of it.
+		 *
+		 * @var array
+		 */
+		private $purchase_user = array();
 
 		/**
 		 * Cart lines whose quantity change was already reported in this request.
@@ -205,9 +222,83 @@ if ( ! class_exists( 'HALFBORG_PIXEL_OpenAI' ) ) :
 				$js .= "oaiq(\"consent\", false);\n";
 			}
 
-			$js .= sprintf( "oaiq(\"init\", %s);\n", wp_json_encode( array( 'pixelId' => $this->pixel_id() ) ) );
+			return $js . $this->init_call( $this->visitor_user_data() );
+		}
 
-			return $js;
+		/**
+		 * Builds an oaiq("init") call. Calling init again on the same page with
+		 * customer details is how OpenAI wants details added that weren't known when
+		 * the pixel loaded.
+		 *
+		 * @param array $user Customer details; may be empty.
+		 * @return string JavaScript.
+		 */
+		private function init_call( $user = array() ) {
+			$config = array( 'pixelId' => $this->pixel_id() );
+			if ( ! empty( $user ) ) {
+				$config['user'] = $user;
+			}
+			// The city and postcode are typed by the customer, so tags are escaped too.
+			return sprintf( "oaiq(\"init\", %s);\n", wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP ) );
+		}
+
+		/**
+		 * Whether the pixel may be given customer details at all. Off until switched
+		 * on, so updating the plugin never starts sending them. Server-side
+		 * purchases have their own switch: the Conversions API key.
+		 *
+		 * @return bool
+		 */
+		public function user_data_enabled() {
+			return 'yes' === get_option( self::USER_DATA_OPTION, 'no' );
+		}
+
+		/**
+		 * The logged-in customer's details, on the cart, checkout and account pages.
+		 *
+		 * Everywhere else a page cache may store the page and serve one customer's
+		 * details to another visitor, so nothing is added there.
+		 *
+		 * @return array Empty when there is nothing to send.
+		 */
+		private function visitor_user_data() {
+			if ( ! $this->user_data_enabled() || ! is_user_logged_in() || ! ( is_cart() || is_checkout() || is_account_page() ) ) {
+				return array();
+			}
+			// WooCommerce sets this on its own cart, checkout and account pages. A cart
+			// shortcode on some other page doesn't get it, and could be cached.
+			if ( ! defined( 'DONOTCACHEPAGE' ) || ! DONOTCACHEPAGE ) {
+				return array();
+			}
+			$customer = new WC_Customer( get_current_user_id() );
+			// Without a country there is no telling whether consent can be assumed.
+			if ( '' === (string) $customer->get_billing_country() ) {
+				return array();
+			}
+			return $this->pixel_user_data( $customer );
+		}
+
+		/**
+		 * Customer details for the pixel, or nothing when the setting is off or
+		 * consent can't be assumed.
+		 *
+		 * @param WC_Order|WC_Customer $source Order or customer.
+		 * @return array
+		 */
+		private function pixel_user_data( $source ) {
+			if ( ! $this->user_data_enabled() ) {
+				return array();
+			}
+
+			/**
+			 * Filters whether the pixel may be given a customer's details.
+			 *
+			 * @param bool                 $granted Whether consent is assumed.
+			 * @param WC_Order|WC_Customer $source  Order or customer the details come from.
+			 */
+			$granted = (bool) apply_filters( 'halfborg_pixel_openai_user_data_consent', $this->consent_assumed( $source->get_billing_country() ), $source );
+
+			return $granted ? $this->user_data( $source ) : array();
 		}
 
 		/**
@@ -426,9 +517,22 @@ if ( ! class_exists( 'HALFBORG_PIXEL_OpenAI' ) ) :
 		/**
 		 * Queues the purchase on the thank-you page, once per order.
 		 *
+		 * WooCommerce only fires woocommerce_thankyou once it has made sure the visitor
+		 * is the customer, so the customer's details can go with it.
+		 *
 		 * @param int $order_id The ID of the order.
 		 */
 		public function purchase( $order_id ) {
+			$this->queue_purchase( $order_id, true );
+		}
+
+		/**
+		 * Queues an order's purchase, once per order.
+		 *
+		 * @param int  $order_id  The ID of the order.
+		 * @param bool $with_user Whether the visitor is known to be the order's customer.
+		 */
+		private function queue_purchase( $order_id, $with_user ) {
 			if ( ! $order_id || ! $this->is_active() ) {
 				return;
 			}
@@ -446,6 +550,9 @@ if ( ! class_exists( 'HALFBORG_PIXEL_OpenAI' ) ) :
 			$order->update_meta_data( self::PURCHASE_META_KEY, time() );
 			$order->save();
 
+			if ( $with_user ) {
+				$this->purchase_user = $this->pixel_user_data( $order );
+			}
 			$this->queue_event( 'order_created', $this->order_data( $order ), array( 'event_id' => $this->order_event_id( $order ) ) );
 		}
 
@@ -459,8 +566,26 @@ if ( ! class_exists( 'HALFBORG_PIXEL_OpenAI' ) ) :
 			$key   = isset( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : '';
 			$order = $order_id ? wc_get_order( $order_id ) : false;
 			if ( $order && '' !== $key && hash_equals( $order->get_order_key(), $key ) ) {
-				$this->purchase( $order_id );
+				$this->queue_purchase( $order_id, $this->is_order_customer( $order ) );
 			}
+		}
+
+		/**
+		 * Whether this visitor is recognisably the order's customer.
+		 *
+		 * The order key alone isn't enough to print the customer's details: the link
+		 * can be forwarded, and WooCommerce itself asks for a login or an email check
+		 * before it shows them.
+		 *
+		 * @param WC_Order $order Order.
+		 * @return bool
+		 */
+		private function is_order_customer( $order ) {
+			if ( $order->get_customer_id() ) {
+				return get_current_user_id() === (int) $order->get_customer_id();
+			}
+			$email = strtolower( trim( (string) $order->get_billing_email() ) );
+			return '' !== $email && WC()->customer && strtolower( trim( (string) WC()->customer->get_billing_email() ) ) === $email;
 		}
 
 		/**
@@ -482,6 +607,9 @@ if ( ! class_exists( 'HALFBORG_PIXEL_OpenAI' ) ) :
 			}
 
 			$js = "if ( typeof oaiq === 'function' ) {\n";
+			if ( ! empty( $this->purchase_user ) ) {
+				$js .= "\t" . $this->init_call( $this->purchase_user );
+			}
 			foreach ( $this->events as $args ) {
 				$js .= "\toaiq(\"measure\", " . implode( ', ', array_map( 'wp_json_encode', $args ) ) . ");\n";
 			}
@@ -607,6 +735,114 @@ if ( ! class_exists( 'HALFBORG_PIXEL_OpenAI' ) ) :
 			$decimals = max( 0, (int) apply_filters( 'halfborg_pixel_openai_currency_decimals', $decimals, $currency ) );
 
 			return (int) round( (float) $amount * pow( 10, $decimals ) );
+		}
+
+		/**
+		 * Whether consent to share a customer's details can be assumed.
+		 *
+		 * The plugin can't see what a consent banner recorded. Where the pixel is set
+		 * to start without consent, or the customer is in the EEA, the UK or
+		 * Switzerland, it is not assumed.
+		 *
+		 * @param string $country Billing country code.
+		 * @return bool
+		 */
+		public function consent_assumed( $country ) {
+			$denied = array( 'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IS', 'IE', 'IT', 'LV', 'LI', 'LT', 'LU', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'GB', 'CH' );
+
+			/** This filter is documented in get_base_code() above. */
+			return (bool) apply_filters( 'halfborg_pixel_openai_consent_default', true ) && ! in_array( strtoupper( (string) $country ), $denied, true );
+		}
+
+		/**
+		 * A customer's details as OpenAI expects them: email, phone, names and
+		 * customer ID SHA-256 hashed, location as it is. Used by the browser and the
+		 * server, so both halves describe the customer the same way.
+		 *
+		 * @param WC_Order|WC_Customer $source Order or customer.
+		 * @return array Field names as the pixel takes them; empty fields left out.
+		 */
+		public function user_data( $source ) {
+			$is_order = $source instanceof WC_Order;
+			$email    = (string) $source->get_billing_email();
+			$first    = (string) $source->get_billing_first_name();
+			$last     = (string) $source->get_billing_last_name();
+			$country  = strtoupper( trim( (string) $source->get_billing_country() ) );
+			if ( ! $is_order ) {
+				$email = '' !== $email ? $email : (string) $source->get_email();
+				$first = '' !== $first ? $first : (string) $source->get_first_name();
+				$last  = '' !== $last ? $last : (string) $source->get_last_name();
+			}
+			$customer_id = (int) ( $is_order ? $source->get_customer_id() : $source->get_id() );
+
+			$hashed = array(
+				'email_sha256'        => strtolower( trim( $email ) ),
+				'phone_number_sha256' => $this->normalize_phone( $source->get_billing_phone(), $country ),
+				'external_id_sha256'  => $customer_id > 0 ? (string) $customer_id : '',
+				'first_name_sha256'   => $this->normalize_name( $first ),
+				'last_name_sha256'    => $this->normalize_name( $last ),
+			);
+			$user   = array();
+			foreach ( $hashed as $field => $value ) {
+				if ( '' !== $value ) {
+					$user[ $field ] = hash( 'sha256', $value );
+				}
+			}
+
+			// Value and the longest OpenAI accepts.
+			$places = array(
+				'country'     => array( $country, 2 ),
+				'region'      => array( trim( (string) $source->get_billing_state() ), 128 ),
+				'city'        => array( trim( (string) $source->get_billing_city() ), 128 ),
+				'postal_code' => array( trim( (string) $source->get_billing_postcode() ), 32 ),
+			);
+			foreach ( $places as $field => $place ) {
+				$length = function_exists( 'mb_strlen' ) ? mb_strlen( $place[0], 'UTF-8' ) : strlen( $place[0] );
+				if ( '' !== $place[0] && $length <= $place[1] ) {
+					$user[ $field ] = $place[0];
+				}
+			}
+			// OpenAI takes letters, digits, spaces and hyphens in a postcode.
+			if ( isset( $user['postal_code'] ) && ! preg_match( '/^[A-Za-z0-9 -]+$/', $user['postal_code'] ) ) {
+				unset( $user['postal_code'] );
+			}
+
+			/**
+			 * Filters a customer's details before they go to OpenAI, from the pixel or
+			 * the server. Return an empty array to send none.
+			 *
+			 * @param array                $user   Details, contact fields already hashed.
+			 * @param WC_Order|WC_Customer $source Order or customer.
+			 */
+			return (array) apply_filters( 'halfborg_pixel_openai_user_data', $user, $source );
+		}
+
+		/**
+		 * Normalises a phone number as OpenAI asks: digits only, with the country
+		 * code and without a leading + or zeroes. Empty when it can't be done.
+		 *
+		 * @param string $phone   Raw phone number.
+		 * @param string $country Billing country code.
+		 * @return string 8 to 15 digits, or empty string.
+		 */
+		private function normalize_phone( $phone, $country ) {
+			// The Google class already turns a national number into an international
+			// one using the billing country's calling code.
+			$digits = ltrim( preg_replace( '/\D/', '', HALFBORG_PIXEL_Google::instance()->e164_phone( $phone, $country ) ), '0' );
+			return preg_match( '/^\d{8,15}$/', $digits ) ? $digits : '';
+		}
+
+		/**
+		 * Normalises a name as OpenAI asks: lowercase, without whitespace or ASCII
+		 * punctuation. Accents and other non-ASCII characters are kept.
+		 *
+		 * @param string $name Raw name.
+		 * @return string
+		 */
+		private function normalize_name( $name ) {
+			$name = (string) $name;
+			$name = function_exists( 'mb_strtolower' ) ? mb_strtolower( $name, 'UTF-8' ) : strtolower( $name );
+			return (string) preg_replace( '/[\s\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]+/u', '', $name );
 		}
 	}
 

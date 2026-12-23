@@ -3,7 +3,7 @@
  * Plugin Name:       Halfborg Pixel Tracking for WooCommerce
  * Plugin URI:        https://halfborg.com/facebook-conversion-api-plugin-for-woocommerce/
  * Description:       Sends WooCommerce e-commerce events to the Meta Pixel and Conversions API, Google Analytics 4, Google Ads and ChatGPT Ads.
- * Version:           1.4.0
+ * Version:           1.5.1
  * Author:            alexhalfborg
  * Author URI:        https://halfborg.com/
  * License:           GPL v2 or later
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Define plugin constants.
-define( 'HALFBORG_PIXEL_VERSION', '1.4.0' );
+define( 'HALFBORG_PIXEL_VERSION', '1.5.1' );
 define( 'HALFBORG_PIXEL_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'HALFBORG_PIXEL_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 

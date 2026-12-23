@@ -332,11 +332,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_OpenAI_Server' ) ) :
 		 * @return bool
 		 */
 		private function consent_granted( $order ) {
-			$country = strtoupper( (string) $order->get_billing_country() );
-			$denied  = array( 'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IS', 'IE', 'IT', 'LV', 'LI', 'LT', 'LU', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'GB', 'CH' );
-
-			/** This filter is documented in includes/openai.php */
-			$granted = (bool) apply_filters( 'halfborg_pixel_openai_consent_default', true ) && ! in_array( $country, $denied, true );
+			$granted = HALFBORG_PIXEL_OpenAI::instance()->consent_assumed( $order->get_billing_country() );
 
 			/**
 			 * Filters whether an order's purchase may be sent to OpenAI server-side.
@@ -409,42 +405,24 @@ if ( ! class_exists( 'HALFBORG_PIXEL_OpenAI_Server' ) ) :
 		 * @return array
 		 */
 		private function user_data( $order ) {
-			$user = array();
-
-			$email = strtolower( trim( (string) $order->get_billing_email() ) );
-			if ( '' !== $email ) {
-				$user['emails_sha256'] = array( hash( 'sha256', $email ) );
-			}
-
-			$phone = $this->normalize_phone( $order->get_billing_phone(), $order->get_billing_country() );
-			if ( '' !== $phone ) {
-				$user['phone_numbers_sha256'] = array( hash( 'sha256', $phone ) );
-			}
-
-			$first = $this->normalize_name( $order->get_billing_first_name() );
-			if ( '' !== $first ) {
-				$user['first_names_sha256'] = array( hash( 'sha256', $first ) );
-			}
-			$last = $this->normalize_name( $order->get_billing_last_name() );
-			if ( '' !== $last ) {
-				$user['last_names_sha256'] = array( hash( 'sha256', $last ) );
-			}
-
-			$places = array(
-				'countries'    => array( strtoupper( trim( (string) $order->get_billing_country() ) ), 2 ),
-				'regions'      => array( trim( (string) $order->get_billing_state() ), 128 ),
-				'cities'       => array( trim( (string) $order->get_billing_city() ), 128 ),
-				'postal_codes' => array( trim( (string) $order->get_billing_postcode() ), 32 ),
+			// The pixel takes one value per field, the Conversions API a list under a
+			// plural name.
+			$fields = array(
+				'email_sha256'        => 'emails_sha256',
+				'phone_number_sha256' => 'phone_numbers_sha256',
+				'external_id_sha256'  => 'external_ids_sha256',
+				'first_name_sha256'   => 'first_names_sha256',
+				'last_name_sha256'    => 'last_names_sha256',
+				'country'             => 'countries',
+				'region'              => 'regions',
+				'city'                => 'cities',
+				'postal_code'         => 'postal_codes',
 			);
-			foreach ( $places as $field => $place ) {
-				$length = function_exists( 'mb_strlen' ) ? mb_strlen( $place[0], 'UTF-8' ) : strlen( $place[0] );
-				if ( '' !== $place[0] && $length <= $place[1] ) {
-					$user[ $field ] = array( $place[0] );
+			$user   = array();
+			foreach ( HALFBORG_PIXEL_OpenAI::instance()->user_data( $order ) as $field => $value ) {
+				if ( isset( $fields[ $field ] ) ) {
+					$user[ $fields[ $field ] ] = array( $value );
 				}
-			}
-			// OpenAI takes letters, digits, spaces and hyphens in a postcode.
-			if ( isset( $user['postal_codes'] ) && ! preg_match( '/^[A-Za-z0-9 -]+$/', $user['postal_codes'][0] ) ) {
-				unset( $user['postal_codes'] );
 			}
 
 			$ip = (string) $order->get_customer_ip_address();
@@ -457,34 +435,6 @@ if ( ! class_exists( 'HALFBORG_PIXEL_OpenAI_Server' ) ) :
 			}
 
 			return $user;
-		}
-
-		/**
-		 * Normalises a phone number as OpenAI asks: digits only, with the country
-		 * code and without a leading + or zeroes. Empty when it can't be done.
-		 *
-		 * @param string $phone   Raw phone number.
-		 * @param string $country Billing country code.
-		 * @return string 8 to 15 digits, or empty string.
-		 */
-		private function normalize_phone( $phone, $country ) {
-			// The Google class already turns a national number into an international
-			// one using the billing country's calling code.
-			$digits = ltrim( preg_replace( '/\D/', '', HALFBORG_PIXEL_Google::instance()->e164_phone( $phone, $country ) ), '0' );
-			return preg_match( '/^\d{8,15}$/', $digits ) ? $digits : '';
-		}
-
-		/**
-		 * Normalises a name as OpenAI asks: lowercase, without whitespace or ASCII
-		 * punctuation. Accents and other non-ASCII characters are kept.
-		 *
-		 * @param string $name Raw name.
-		 * @return string
-		 */
-		private function normalize_name( $name ) {
-			$name = (string) $name;
-			$name = function_exists( 'mb_strtolower' ) ? mb_strtolower( $name, 'UTF-8' ) : strtolower( $name );
-			return (string) preg_replace( '/[\s\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]+/u', '', $name );
 		}
 
 		/**

@@ -5,7 +5,7 @@ Requires at least: 5.0
 Tested up to: 7.0
 Requires PHP: 7.2
 Requires Plugins: woocommerce
-Stable tag: 1.4.0
+Stable tag: 1.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,7 +27,7 @@ For ChatGPT Ads, it loads OpenAI's pixel and reports the funnel from the browser
 * Google Analytics 4: view_item_list, select_item, view_item, add_to_cart, remove_from_cart, view_cart, begin_checkout, add_shipping_info, add_payment_info and purchase, with full item data
 * Google Ads: purchase conversion with transaction ID, new-customer flag and optional cart data for Merchant Center, dynamic remarketing (retail) with product IDs that match your Merchant Center feed, and optional enhanced conversions
 * Google Ads server-side purchases (optional): each paid order is also sent from your server, so the sale still counts when the browser tag is blocked or the customer never returns from the payment page. Google matches it to the browser conversion by order number and counts it once
-* ChatGPT Ads: page views, product views, adds to cart, checkout starts and purchases from OpenAI's pixel, plus optional server-side purchases through OpenAI's Conversions API, deduplicated against the pixel
+* ChatGPT Ads: page views, product views, adds to cart, checkout starts and purchases from OpenAI's pixel, plus optional server-side purchases through OpenAI's Conversions API, deduplicated against the pixel. Optionally, hashed customer details go with the pixel to help OpenAI match purchases to ad clicks
 * A clear choice of where Google Ads counts purchases from (the Google Ads tag, or an import from GA4), and a summary of what is being sent where
 * Each Google purchase is reported once, even if the thank-you page is reloaded, and reopening an old order's thank-you page is not reported as a new sale
 * Consent Mode defaults that deny storage in the EEA, UK and Switzerland until a consent tool updates them
@@ -122,6 +122,16 @@ OpenAI's instructions: https://developers.openai.com/ads/measurement-pixel and h
 
 Only orders placed through the checkout after you saved the key are sent; orders made by shop staff or created in the admin are not. A failed send adds a private note to the order and shows the reason under "Connection check" on the settings page. Orders with a billing address in the EEA, the UK or Switzerland are not sent server-side by default, because the server cannot see what the customer chose in your consent banner; developers can grant consent with the `halfborg_pixel_openai_server_consent` filter.
 
+= Which customer details does the ChatGPT Ads pixel send? =
+
+None, unless you tick "Customer Details in Pixel" in the ChatGPT Ads section. It is off by default.
+
+When it is on, the pixel gets with each purchase the customer's email address, phone number, first and last name and customer ID, each SHA-256 hashed on your server, plus the billing country, state, city and postcode. Logged-in customers' account details are given to the pixel in the same way on the cart, checkout and account pages. They are never added to other pages, because a page cache could show one customer's details to another.
+
+Nothing is added for customers with a billing address in the EEA, the UK or Switzerland, or when the pixel starts with consent denied. Developers can change that with the `halfborg_pixel_openai_user_data_consent` filter, and can change the details, or return an empty array to send none, with the `halfborg_pixel_openai_user_data` filter.
+
+OpenAI also offers automatic advanced matching, a setting of your pixel at OpenAI rather than of this plugin. When it is on, OpenAI's script looks for customer details on your pages itself and hashes them in the browser, and the limits above do not apply to it.
+
 = How do I make the ChatGPT Ads pixel wait for cookie consent? =
 
 OpenAI's pixel treats consent as granted unless told otherwise. Return false from the `halfborg_pixel_openai_consent_default` filter and the pixel starts with consent denied: it sends nothing and sets no cookies until your consent tool calls `oaiq("consent", true)` in the browser. Server-side purchases are then also held back unless you grant them with the `halfborg_pixel_openai_server_consent` filter.
@@ -196,7 +206,11 @@ This service is provided by Google LLC:
 
 When a ChatGPT Ads Pixel ID is configured, the plugin loads OpenAI's pixel script `oaiq.min.js` from `https://bzrcdn.openai.com` into your visitors' browsers, and the pixel reports events to `https://bzr.openai.com`. Nothing is loaded for OpenAI if the Pixel ID is empty.
 
-The pixel reports page views, product views, adds to cart, checkout starts and purchases. These events carry the page title, the product IDs, names, prices and quantities involved, the cart or order value, the currency, and for purchases an event ID built from the order ID, used for deduplication. OpenAI's pixel also collects the site address, the visitor's IP address and browser details, and sets two first-party cookies: `__oppref` (the ad click the visit came from) and `__obref` (a random browser reference).
+The pixel reports page views, product views, adds to cart, checkout starts and purchases. These events carry the page title, the product IDs, names, prices and quantities involved, the cart or order value, the currency, and for purchases an event ID built from the order ID, used for deduplication.
+
+If you turn on "Customer Details in Pixel" (off by default), then with a purchase, and on the cart, checkout and account pages for logged-in customers, the plugin also gives the pixel the customer's billing email address, phone number, first name, last name and customer ID, each SHA-256 hashed before it leaves your server, and their unhashed billing country, state, city and postcode. This is not done for customers with a billing address in the EEA, the UK or Switzerland unless a developer grants consent through a filter.
+
+If automatic advanced matching is switched on for your pixel at OpenAI, OpenAI's script also detects customer details on your pages by itself and sends them hashed; the plugin does not control this. OpenAI's pixel also collects the site address, the visitor's IP address and browser details, and sets two first-party cookies: `__oppref` (the ad click the visit came from) and `__obref` (a random browser reference).
 
 **6. ChatGPT Ads server-side purchases (OpenAI Conversions API)**
 
@@ -204,7 +218,7 @@ This is off until you also enter a Conversions API key. The plugin then sends ea
 
 One request is sent per order, about a minute after the order is paid, and only for orders placed through the checkout by visitors the pixel was active for. Orders with a billing address in the EEA, the UK or Switzerland are not sent unless a developer grants consent through a filter.
 
-The data sent with each order is: your Pixel ID, the event ID built from the order ID, the time the order was paid, your site's address, the order value and currency, the sold product IDs, names, prices and quantities, the values of the `__oppref` and `__obref` cookies when present, the customer's billing email address, phone number, first name and last name, each SHA-256 hashed before it leaves your server, and their unhashed billing country, state, city and postcode, IP address and browser user-agent as recorded on the order.
+The data sent with each order is: your Pixel ID, the event ID built from the order ID, the time the order was paid, your site's address, the order value and currency, the sold product IDs, names, prices and quantities, the values of the `__oppref` and `__obref` cookies when present, the customer's billing email address, phone number, first name, last name and customer ID (for customers with an account), each SHA-256 hashed before it leaves your server, and their unhashed billing country, state, city and postcode, IP address and browser user-agent as recorded on the order.
 
 The connection check, which runs when you save the settings and when you click "Check again", sends one sample request with no customer data, which OpenAI validates without recording.
 
@@ -214,6 +228,15 @@ These services are provided by OpenAI. Please review their terms and privacy pol
 * OpenAI Privacy Policy: https://openai.com/policies/privacy-policy/
 
 == Changelog ==
+
+= 1.5.1 =
+* ChatGPT Ads: new "Customer Details in Pixel" setting, off by default. The pixel only gets customer details when you turn it on
+
+= 1.5.0 =
+* ChatGPT Ads: the pixel can send the customer's details with a purchase, so OpenAI can match more orders to ad clicks. Email, phone, names and customer ID are SHA-256 hashed on your server first
+* ChatGPT Ads: logged-in customers' details are also given to the pixel on the cart, checkout and account pages, and never on pages that could be cached
+* ChatGPT Ads: server-side purchases now include the hashed customer ID
+* No customer details go to the pixel for customers in the EEA, the UK or Switzerland. New filters for developers: `halfborg_pixel_openai_user_data_consent` and `halfborg_pixel_openai_user_data`
 
 = 1.4.0 =
 * New: ChatGPT Ads. Enter your Pixel ID and the plugin loads OpenAI's pixel and reports page views, product views, adds to cart, checkout starts and purchases

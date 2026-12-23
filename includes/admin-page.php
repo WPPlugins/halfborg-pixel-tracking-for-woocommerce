@@ -195,6 +195,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
             $settings = array(
                 'halfborg_pixel_openai_pixel_id'       => array( $this, 'sanitize_openai_pixel_id' ),
                 'halfborg_pixel_openai_api_key'        => array( $this, 'sanitize_openai_api_key' ),
+                'halfborg_pixel_openai_user_data'      => array( $this, 'sanitize_checkbox' ),
                 'halfborg_pixel_openai_exclude_admins' => array( $this, 'sanitize_checkbox' ),
             );
             foreach ( $settings as $option => $sanitize ) {
@@ -223,6 +224,7 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
                 'halfborg_pixel_openai_pixel_id'       => __( 'Pixel ID', 'halfborg-pixel-tracking-for-woocommerce' ),
                 'halfborg_pixel_openai_api_key'        => __( 'Conversions API Key', 'halfborg-pixel-tracking-for-woocommerce' ),
                 'halfborg_pixel_openai_server_check'   => __( 'Connection check', 'halfborg-pixel-tracking-for-woocommerce' ),
+                'halfborg_pixel_openai_user_data'      => __( 'Customer Details in Pixel', 'halfborg-pixel-tracking-for-woocommerce' ),
                 'halfborg_pixel_openai_exclude_admins' => __( 'Exclude Shop Staff', 'halfborg-pixel-tracking-for-woocommerce' ),
             );
             foreach ( $fields as $option => $title ) {
@@ -272,6 +274,11 @@ if ( ! class_exists( 'HALFBORG_PIXEL_Admin_Page' ) ) :
 
                 case 'halfborg_pixel_openai_server_check':
                     $this->openai_check_step();
+                    break;
+
+                case 'halfborg_pixel_openai_user_data':
+                    $this->checkbox( $option, 'no', __( 'Send customer details with the pixel, to help OpenAI match purchases to ad clicks', 'halfborg-pixel-tracking-for-woocommerce' ) );
+                    $this->description( __( 'Sent with each purchase, and for logged-in customers on the cart, checkout and account pages. Email, phone, names and customer ID are SHA-256 hashed before they reach the page; country, state, city and postcode are not. Customers in the EEA, the UK and Switzerland are left out. Server-side purchases include these details whether or not this is on. Make sure your privacy policy covers this.', 'halfborg-pixel-tracking-for-woocommerce' ) );
                     break;
 
                 case 'halfborg_pixel_openai_exclude_admins':
